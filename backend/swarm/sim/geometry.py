@@ -7,6 +7,7 @@ Positions are [W, N, 2], ray directions are unit vectors [W, N, R, 2].
 import numpy as np
 
 EPS = 1e-12
+TOUCH = 1e-9  # overlap in metres that counts as contact; less is rounding
 
 
 def wrap(angle):
@@ -83,7 +84,7 @@ def push_robots(pos, radius):
     direction = apart / np.maximum(dist, EPS)[..., None]
     direction[..., 0] = np.where(same, order, direction[..., 0])
     push = (direction * (overlap / 2)[..., None]).sum(2)
-    return push, (overlap > 0).any(-1)
+    return push, (overlap > TOUCH).any(-1)
 
 
 def push_circles(pos, radius, centres, radii):
@@ -92,7 +93,7 @@ def push_circles(pos, radius, centres, radii):
     overlap = np.maximum(radii[:, None] + radius - dist, 0)
     direction = apart / np.maximum(dist, EPS)[..., None]
     direction[..., 0] = np.where(dist < EPS, 1.0, direction[..., 0])
-    return (direction * overlap[..., None]).sum(2), (overlap > 0).any(-1)
+    return (direction * overlap[..., None]).sum(2), (overlap > TOUCH).any(-1)
 
 
 def push_boxes(pos, radius, centres, halves):
@@ -110,4 +111,4 @@ def push_boxes(pos, radius, centres, halves):
         out = np.zeros_like(rel)
         np.put_along_axis(out, axis, side * (np.take_along_axis(depth, axis, -1) + radius), -1)
         push = np.where(inside[..., None], out, push)
-    return push.sum(2), (inside | (overlap > 0)).any(-1)
+    return push.sum(2), (inside | (overlap > TOUCH)).any(-1)

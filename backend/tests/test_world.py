@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from swarm.sim import Action, SimConfig, SwarmSim
+from swarm.sim import geometry as geo
 from swarm.sim.layout import generate_layout
 
 EMPTY = SimConfig(
@@ -263,6 +264,16 @@ def test_episode_ends_at_the_step_limit():
         assert sim.done[0] == expected
 
 
+def test_progress_counts_only_while_carrying_and_cancels_on_the_way_back():
+    sim = make(replace(EMPTY, n_robots=2))
+    place(sim, [[2.5, 0.6], [2.5, 2.6]], [[4.0, 4.0]])
+    sim.carrying[0, 0] = 1
+    away = sim.step(np.full((1, 2), Action.FORWARD)).progress[0]
+    back = sim.step(np.full((1, 2), Action.BACKWARD)).progress[0]
+    assert away[0] == pytest.approx(-0.06) and back[0] == pytest.approx(0.06)
+    assert away[1] == back[1] == 0
+
+
 # --- exploration ---
 
 
@@ -333,3 +344,16 @@ def test_a_simple_scripted_robot_finishes_the_task():
         if sim.done[0]:
             break
     assert sim.delivered[0] == 3.0
+
+
+def test_resting_against_something_is_not_a_new_contact():
+    robots = np.array([[[1.0, 1.0]]])
+    for angle in np.linspace(0, 2 * np.pi, 50):
+        ball = robots + 0.2 * np.array([np.cos(angle), np.sin(angle)])
+        pushed = robots
+        for _ in range(5):  # settles where it touches without overlapping
+            push, _ = geo.push_circles(pushed, 0.1, ball, np.array([[0.15]]))
+            pushed = pushed + push
+        assert not geo.push_circles(pushed, 0.1, ball, np.array([[0.15]]))[1].any()
+        pair = np.concatenate([robots, robots + 2 * (ball - robots) * 0.5], axis=1)
+        assert not geo.push_robots(pair, 0.1)[1].any()

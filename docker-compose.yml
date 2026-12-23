@@ -1,0 +1,36 @@
+services:
+  # Python tools: docker compose run --rm lab <command>
+  lab:
+    build: ./backend
+    image: swarm-lab
+    profiles: [tools]
+    volumes:
+      - .:/work
+
+  # Builds the dashboard into frontend/dist, then exits.
+  site:
+    image: node:22-slim
+    working_dir: /app
+    command: sh -c "npm ci --no-audit --no-fund && npm run build"
+    volumes:
+      - ./frontend:/app
+      - site-packages:/app/node_modules
+
+  # Dashboard at http://localhost:8000, reachable from this computer only.
+  dashboard:
+    build: ./backend
+    image: swarm-lab
+    command: python -m swarm.api
+    init: true
+    environment:
+      SWARM_HOST: 0.0.0.0  # inside the container only; see ports
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - .:/work
+    depends_on:
+      site:
+        condition: service_completed_successfully
+
+volumes:
+  site-packages:
