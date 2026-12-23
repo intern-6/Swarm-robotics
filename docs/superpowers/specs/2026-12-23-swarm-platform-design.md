@@ -31,3 +31,20 @@
 - The RTX 4050 PC is confirmed for final experiments. Evolution candidates will train in parallel across its CPU cores, with the GPU used only if the phase 1 speed test shows it helps. Can it run unattended overnight?
 
 **First step once you approve:** set up the repository and build phase 1 test-first.
+
+## Changes agreed on 2026-12-23
+- The deadline and the physical robot (phase 6) are parked. Simulation comes first.
+- Robots must cope by themselves with realistic warehouse problems: breakdowns, blind sensors,
+  faulty wheels, people, spills, dropped loads, navigation drift, low batteries, keep-out areas
+  and late orders. Each is a scenario that can be tested alone or all together.
+- Training runs in Docker, because Windows Smart App Control blocks PyTorch on the laptop.
+
+## Choices made while building
+- Runs are stored as folders of JSON and checkpoints instead of SQLite. A run can be stopped,
+  copied to another computer and continued, and there is no second record to keep in step.
+- Safety reflexes are a separate layer, and every result is reported with and without them, so
+  they never hide what the learned policy can or cannot do.
+- RL has two controls with the same step budget as evolution: one long run, and the best of
+  several runs without selection. The second separates evolution from simply trying more times.
+- 50 robots are tested with policies trained on 10, in a building five times larger.
+- PDF reports use the browser's print function.

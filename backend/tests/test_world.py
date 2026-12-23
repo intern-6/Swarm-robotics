@@ -263,6 +263,16 @@ def test_episode_ends_at_the_step_limit():
         assert sim.done[0] == expected
 
 
+def test_progress_counts_only_while_carrying_and_cancels_on_the_way_back():
+    sim = make(replace(EMPTY, n_robots=2))
+    place(sim, [[2.5, 0.6], [2.5, 2.6]], [[4.0, 4.0]])
+    sim.carrying[0, 0] = 1
+    away = sim.step(np.full((1, 2), Action.FORWARD)).progress[0]
+    back = sim.step(np.full((1, 2), Action.BACKWARD)).progress[0]
+    assert away[0] == pytest.approx(-0.06) and back[0] == pytest.approx(0.06)
+    assert away[1] == back[1] == 0
+
+
 # --- exploration ---
 
 
