@@ -8,6 +8,7 @@ const ROBOT = "#257de0";
 const LIGHT = "#00b894";
 const HEAVY = "#f47230";
 const TAPE = "#f2a600";
+const LANE = "#a9b5bd";
 const FAULT = "#dc3c3d";
 const TRAIL = 40;
 
@@ -38,6 +39,26 @@ function draw(
     c.moveTo(X(0), Y(m)); c.lineTo(X(world.size), Y(m));
   }
   c.stroke();
+
+  // One-way lanes: a painted line with an arrow every metre.
+  c.strokeStyle = LANE;
+  c.fillStyle = LANE;
+  c.lineWidth = Math.max(0.02 * s, 1);
+  for (const l of world.lanes) {
+    const length = Math.hypot(l.x2 - l.x1, l.y2 - l.y1);
+    const [ux, uy] = [(l.x2 - l.x1) / length, (l.y2 - l.y1) / length];
+    c.beginPath();
+    c.moveTo(X(l.x1), Y(l.y1)); c.lineTo(X(l.x2), Y(l.y2));
+    c.stroke();
+    for (let d = 0.75; d < length; d++) {
+      const [x, y] = [l.x1 + ux * d, l.y1 + uy * d];
+      c.beginPath();
+      c.moveTo(X(x + ux * 0.09), Y(y + uy * 0.09));
+      c.lineTo(X(x - ux * 0.05 - uy * 0.07), Y(y - uy * 0.05 + ux * 0.07));
+      c.lineTo(X(x - ux * 0.05 + uy * 0.07), Y(y - uy * 0.05 - ux * 0.07));
+      c.fill();
+    }
+  }
 
   // Dock, marked out in floor tape.
   disc(world.nest.x, world.nest.y, world.nest.r);
@@ -113,6 +134,17 @@ function draw(
     } else {
       c.fillStyle = "#8b6f4e"; c.fill();
     }
+  }
+
+  const chosen = selected === null ? undefined : frame.robots[selected];
+  if (chosen?.next) {
+    c.strokeStyle = INK;
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(X(chosen.x), Y(chosen.y)); c.lineTo(X(chosen.next[0]), Y(chosen.next[1]));
+    c.stroke();
+    disc(chosen.next[0], chosen.next[1], 0.05);
+    c.stroke();
   }
 
   const r = world.robot_radius;
@@ -259,6 +291,7 @@ export function Legend() {
       <li><i style={{ background: "#6a4ce2", borderRadius: "50%" }} />Person</li>
       <li><i style={{ background: "#8b6f4e", borderRadius: "50%" }} />Spill</li>
       <li><i className="tape" />Keep out</li>
+      <li><span aria-hidden>➤</span> One-way lane</li>
     </ul>
   );
 }

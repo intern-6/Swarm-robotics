@@ -10,6 +10,7 @@ import numpy as np
 
 from swarm.sim import geometry as geo
 from swarm.sim.config import SimConfig
+from swarm.sim.fleet import Fleet, Roads
 from swarm.sim.layout import generate_layout
 
 
@@ -43,7 +44,9 @@ class StepEvents:
     in_zone: np.ndarray  # inside a restricted area
     dropped: np.ndarray  # let go of a load away from the nest
     broke: np.ndarray  # broke down during this step
-    progress: np.ndarray  # metres closer to the nest while carrying (negative if further)
+    # Metres closer to the nest while carrying, or along the route with traffic control.
+    progress: np.ndarray  # negative if further
+    wrong_way: np.ndarray  # drove against the arrow of a one-way aisle
 
 
 @dataclass
@@ -59,6 +62,10 @@ class Sensors:
     nest_vec: np.ndarray  # [W, N, 2] wrong by however far navigation has drifted
     bump: np.ndarray  # [W, N] touched something during the last step
     in_zone: np.ndarray  # [W, N]
+    # Advice from traffic control; empty without it.
+    route_vec: np.ndarray  # [W, N, 2] to the next place on the route
+    route_go: np.ndarray  # [W, N] whether that place is reserved for this robot
+    route_left: np.ndarray  # [W, N] metres still to go
 
 
 class SwarmSim:
@@ -102,6 +109,8 @@ class SwarmSim:
         self.visited = np.zeros((w, self.cells, self.cells), bool)
         self.delivered = np.zeros(w)
         self.tick = np.zeros(w, int)  # policy steps since reset
+        self.roads = Roads(cfg) if cfg.layout == "warehouse" else None
+        self.fleet = Fleet(self) if cfg.traffic else None
         self._rngs: list[np.random.Generator | None] = [None] * w
 
     def reset(self, seeds, mask=None):
@@ -137,6 +146,8 @@ class SwarmSim:
             self.delivered[w] = 0.0
             self.tick[w] = 0
             self._start_hazards(w, rng)
+            if self.fleet:
+                self.fleet.reset(w)
 
     def _start_hazards(self, w, rng):
         cfg = self.cfg
@@ -184,7 +195,8 @@ class SwarmSim:
         hit_person = np.zeros(self.battery.shape, bool)
         energy = np.zeros(self.battery.shape)
         broke = self._break_things()
-        before = np.linalg.norm(self.pos - self.nest[:, None], axis=-1)
+        start = self.pos
+        before = np.linalg.norm(start - self.nest[:, None], axis=-1)
         for _ in range(cfg.ticks_per_step):
             self._move_people()
             powered = wheels * self.working[..., None]
@@ -209,10 +221,15 @@ class SwarmSim:
         picked_light, lifted_heavy = self._pick_up()
         self.tick += 1
         self.available |= (self.release > 0) & (self.release == self.tick[:, None])
+        if self.fleet:
+            progress = self.fleet.update()
+        wrong_way = np.zeros(self.battery.shape, bool)
+        if self.roads:
+            wrong_way = self.roads.wrong_way(self.pos, self.pos - start)
         return StepEvents(
             hit_obstacle, hit_robot, picked_light, lifted_heavy, delivered,
             self._explore(), energy, hit_person, self._in_zone().any(-1), dropped, broke,
-            progress,
+            progress, wrong_way,
         )
 
     @property
@@ -270,7 +287,8 @@ class SwarmSim:
         reach = self.mover_radius[..., None]
         # Keep one robot stride away as well, since the robot may be moving closer.
         gap = np.sqrt(((goal[:, :, None] - self.pos[:, None]) ** 2).sum(-1)) - reach
-        blocked = (gap < cfg.robot_radius + cfg.top_speed * cfg.dt).any(-1)
+        closer = gap < near_robot - reach  # stepping away is always allowed
+        blocked = (closer & (gap < cfg.robot_radius + cfg.top_speed * cfg.dt)).any(-1)
         gap = np.sqrt(((goal[:, :, None] - self.circle_pos[:, None]) ** 2).sum(-1)) - reach
         blocked |= (gap < self.circle_radius[:, None]).any(-1)
         away = np.abs(goal[:, :, None] - self.box_pos[:, None]) - self.box_half[:, None]
@@ -441,6 +459,12 @@ class SwarmSim:
             seen &= self._uniform(cfg.n_robots) >= cfg.miss_rate * self._level[..., 0]
         vec = np.take_along_axis(offset, nearest[..., None, None], 2)[:, :, 0]
 
+        empty = np.zeros(self.battery.shape)
+        route, go, left = np.zeros((*empty.shape, 2)), empty.astype(bool), empty
+        if self.fleet:
+            route, go, left = self.fleet.advice()
+            route = self._to_robot_frame(route, self.drift)
+
         return Sensors(
             obstacle_dist=self._reading(obstacle),
             robot_dist=self._reading(robot),
@@ -450,6 +474,9 @@ class SwarmSim:
             nest_vec=self._to_robot_frame(self.nest[:, None] - self.pos, self.drift),
             bump=self.bump.copy(),
             in_zone=zone.any(-1),
+            route_vec=route,
+            route_go=go,
+            route_left=left,
         )
 
     def _reading(self, dist):

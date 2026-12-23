@@ -26,7 +26,7 @@ def _merge(hazards):
     return merged
 
 
-_WAREHOUSE = dict(layout="warehouse", arena_size=6.0, n_circles=0, n_boxes=0)
+_WAREHOUSE = dict(layout="warehouse", traffic=True, arena_size=6.0, n_circles=0, n_boxes=0)
 
 SCENARIOS: dict[str, dict] = {
     "open_floor": {},
@@ -44,11 +44,12 @@ def scenario(name: str, **changes) -> SimConfig:
 
 def scaled(name: str, robots: int, **changes) -> SimConfig:
     """A bigger swarm in a building that grows with it: same floor space, loads and
-    hazards per robot as the usual 10-robot scenario."""
+    hazards per robot, and a dock that grows too, as the usual 10-robot scenario."""
     base = scenario(name)
     grow = robots / base.n_robots
     counts = ("n_circles", "n_boxes", "n_light", "n_heavy", "n_zones", "n_people", "n_debris")
     sizes = {c: round(getattr(base, c) * grow) for c in counts}
     return replace(
-        base, n_robots=robots, arena_size=base.arena_size * grow**0.5, **(sizes | changes)
+        base, n_robots=robots, arena_size=base.arena_size * grow**0.5,
+        nest_radius=base.nest_radius * grow**0.5, **(sizes | changes)
     )

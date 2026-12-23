@@ -45,6 +45,6 @@ def test_recording_is_plain_json_with_one_frame_per_step():
     assert len(world["shelves"]) == sim.cfg.box_count and len(world["zones"]) == 2
     assert len(frame["robots"]) == 10
     assert set(frame["robots"][0]) == {
-        "x", "y", "h", "battery", "load", "broken", "bump", "cluster"
+        "x", "y", "h", "battery", "load", "broken", "bump", "cluster", "next"
     }
     assert 0 < frame["coverage"] <= 1

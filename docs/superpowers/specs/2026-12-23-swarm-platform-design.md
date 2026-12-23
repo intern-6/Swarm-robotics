@@ -39,7 +39,14 @@
   and late orders. Each is a scenario that can be tested alone or all together.
 - Training runs in Docker, because Windows Smart App Control blocks PyTorch on the laptop.
 
+- Robots move on one-way lanes with reservations and a dispatcher, after Amazon's drive units,
+  instead of roaming. This replaces searching: the dispatcher knows where the loads are.
+- The end goal is to run the best trained brain on real robots, so a brain may only use what a
+  real robot can sense or receive by radio.
+
 ## Choices made while building
+- Traffic control advises and the policy drives, so there is still something to learn and the
+  evolution comparison stays meaningful. Exploring earns no reward when it is on.
 - Runs are stored as folders of JSON and checkpoints instead of SQLite. A run can be stopped,
   copied to another computer and continued, and there is no second record to keep in step.
 - Safety reflexes are a separate layer, and every result is reported with and without them, so

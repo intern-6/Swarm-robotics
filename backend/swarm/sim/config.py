@@ -55,6 +55,7 @@ class SimConfig:
     drift_rate: float = 0.0  # nest direction error, rad per sqrt(second)
     min_start_battery: float = 1.0
     late_orders: float = 0.0  # share of resources that arrive during the run
+    traffic: bool = False  # road network, reservations and a dispatcher; see fleet.py
     vary_hazards: bool = False  # each world gets its own severity, from none to full
 
     def __post_init__(self):
@@ -81,6 +82,8 @@ class SimConfig:
             raise ValueError("layout must be 'random' or 'warehouse'")
         if self.layout == "warehouse" and not self.shelves():
             raise ValueError("arena_size is too small for warehouse shelves")
+        if self.traffic and self.layout != "warehouse":
+            raise ValueError("traffic control needs the warehouse layout")
         if self.n_resources == 0:
             raise ValueError("at least one resource is needed")
         if self.n_heavy and self.n_robots < 2:

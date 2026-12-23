@@ -1,6 +1,6 @@
 """PPO with one policy shared by every robot in every world."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 import numpy as np
 import torch
@@ -58,6 +58,8 @@ class Trainer:
         self.sim_cfg = sim_cfg
         self.ppo = ppo or PPOConfig()
         self.reward = reward or RewardConfig()
+        if sim_cfg.traffic:  # the dispatcher knows where loads are, so roaming earns nothing
+            self.reward = replace(self.reward, new_cells=0.0)
         self.seed = seed
         self.episodes = episodes  # started so far; decides which map comes next
         self.robot_steps = 0

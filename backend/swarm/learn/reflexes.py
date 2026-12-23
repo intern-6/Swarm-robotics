@@ -8,11 +8,13 @@ from dataclasses import replace
 
 import numpy as np
 
-from swarm.learn.baselines import steer
+from swarm.learn.baselines import follow, steer
 from swarm.learn.evaluate import Policy
 from swarm.sim import Action, Sensors, SimConfig, SwarmSim
+from swarm.sim.fleet import CHARGE
 
 KEEP_CLEAR = 0.10  # metres still free after the next step; a person can walk 4 cm in one
+KEEP_CLEAR_ROBOT = 0.04  # other robots are predictable, and may need to pass in an aisle
 RESERVE, MARGIN = 0.08, 2.0  # battery kept back, and allowance for not driving straight
 CHARGED = 0.6  # battery level to leave the charger at
 STUCK_AFTER = 3  # steps in contact in a row
@@ -21,14 +23,17 @@ DETOUR = 5  # steps
 QUIET = 25  # steps without a single reading before a front sensor is suspected blind
 
 
-def _room(cfg: SimConfig, free: np.ndarray, way: int) -> np.ndarray:
+def _room(cfg: SimConfig, s: Sensors, way: int) -> np.ndarray:
     """Whether one step forward (1) or backward (-1) stays clear of everything sensed."""
     stride = cfg.max_wheel_speed * cfg.dt * cfg.ticks_per_step
     angles = np.arange(cfg.n_rays) * (2 * np.pi / cfg.n_rays)
     ahead = np.cos(angles) * way
-    reach = free + cfg.robot_radius  # from the robot's centre to the thing sensed
-    after = np.sqrt((reach * ahead - stride) ** 2 + (reach * np.sin(angles)) ** 2)
-    return ((after > cfg.robot_radius + KEEP_CLEAR) | (ahead < 0.1)).all(-1)
+    room = True
+    for free, clear in ((s.obstacle_dist, KEEP_CLEAR), (s.robot_dist, KEEP_CLEAR_ROBOT)):
+        reach = free + cfg.robot_radius  # from the robot's centre to the thing sensed
+        after = np.sqrt((reach * ahead - stride) ** 2 + (reach * np.sin(angles)) ** 2)
+        room = room & ((after > cfg.robot_radius + clear) | (ahead < 0.1)).all(-1)
+    return room
 
 
 def _turn_round(s: Sensors, which: np.ndarray) -> Sensors:
@@ -41,6 +46,7 @@ def _turn_round(s: Sensors, which: np.ndarray) -> Sensors:
         robot_dist=np.where(pick, np.roll(s.robot_dist, half, -1), s.robot_dist),
         resource_vec=np.where(pick, -s.resource_vec, s.resource_vec),
         nest_vec=np.where(pick, -s.nest_vec, s.nest_vec),
+        route_vec=np.where(pick, -s.route_vec, s.route_vec),
     )
 
 
@@ -94,6 +100,9 @@ class Reflexes:
         self.charging &= sim.battery < CHARGED
         home = distance < sim.cfg.nest_radius * 0.7
         go = np.where(home, Action.STOP, steer(sim.cfg, s, s.nest_vec, rng))
+        if sim.fleet:  # it plans charging trips too, along the lanes and into a free bay
+            self.charging = sim.fleet.job == CHARGE
+            go = follow(sim, s, rng)
         actions = np.where(self.charging, go, actions)
         actions = np.where(s.in_zone, Action.FORWARD, actions)
 
@@ -102,14 +111,14 @@ class Reflexes:
         n = free.shape[-1]
         left, right = free[..., 1 : n // 2].mean(-1), free[..., n // 2 + 1 :].mean(-1)
         away = np.where(left >= right, Action.LEFT, Action.RIGHT)
-        blocked = (actions == Action.FORWARD) & ~_room(sim.cfg, free, 1) & (self.detour == 0)
+        blocked = (actions == Action.FORWARD) & ~_room(sim.cfg, s, 1) & (self.detour == 0)
         # Commit to going round. Without this the policy turns straight back and jams.
         self.detour = np.where(blocked, DETOUR, self.detour)
         self.way = np.where(blocked, away, self.way)
-        round_it = np.where(_room(sim.cfg, free, 1), Action.FORWARD, self.way)
+        round_it = np.where(_room(sim.cfg, s, 1), Action.FORWARD, self.way)
         actions = np.where(self.detour > 0, round_it, actions)
         self.detour = np.maximum(self.detour - 1, 0)
-        no_way_back = (actions == Action.BACKWARD) & ~_room(sim.cfg, free, -1)
+        no_way_back = (actions == Action.BACKWARD) & ~_room(sim.cfg, s, -1)
         actions = np.where(no_way_back, away, actions)
 
         # Still touching something after a few steps means a sensor missed it: back off,

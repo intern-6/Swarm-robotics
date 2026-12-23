@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 
 from swarm.analysis import Recorder
 from swarm.evolution import Experiment, Run
-from swarm.learn.baselines import random_policy, scripted_policy
+from swarm.learn.baselines import lane_policy, random_policy, scripted_policy
 from swarm.learn.evaluate import EVAL_SEED_START
 from swarm.learn.policy import as_policy
 from swarm.learn.ppo import Trainer
@@ -28,7 +28,11 @@ from swarm.sim import SwarmSim
 from swarm.sim.scenarios import SCENARIOS, scenario
 from swarm.worker import is_alive
 
-BASELINES = {"random": random_policy, "hand-written": scripted_policy}
+BASELINES = {
+    "random": random_policy,
+    "hand-written": scripted_policy,
+    "lanes": lane_policy,
+}
 MAX_LIVE_ROBOTS = 100
 
 
@@ -43,7 +47,7 @@ class Live:
     def __init__(self, runs: Path):
         self.runs, self.playing, self.speed = runs, True, 1.0
         self.settings = {
-            "scenario": "warehouse", "robots": 10, "agent": "hand-written",
+            "scenario": "warehouse", "robots": 10, "agent": "lanes",
             "reflexes": True, "seed": 0,
         }
 

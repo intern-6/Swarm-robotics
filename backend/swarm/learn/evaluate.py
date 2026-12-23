@@ -25,6 +25,7 @@ class Scores:
     zone_steps: np.ndarray  # steps inside restricted areas, per robot
     failed_robots: np.ndarray  # broken or out of battery at the end
     energy: np.ndarray  # batteries used, per robot
+    wrong_way: np.ndarray  # steps against a one-way aisle, per robot
     steps: np.ndarray  # until finished, or the step limit
 
 
@@ -36,7 +37,7 @@ def evaluate(policy: Policy, cfg: SimConfig, seeds, policy_seed: int = 0) -> Sco
     totals = {
         name: np.zeros(len(seeds))
         for name in (
-            "heavy_lifts", "robot_hits", "obstacle_hits", "person_hits", "zone_steps",
+            "heavy_lifts", "robot_hits", "obstacle_hits", "person_hits", "zone_steps", "wrong_way",
             "energy", "steps", "failed_robots", "success", "coverage",
         )
     }
@@ -50,6 +51,7 @@ def evaluate(policy: Policy, cfg: SimConfig, seeds, policy_seed: int = 0) -> Sco
         totals["steps"] += live
         totals["person_hits"] += live * events.hit_person.mean(1)
         totals["zone_steps"] += live * events.in_zone.mean(1)
+        totals["wrong_way"] += live * events.wrong_way.mean(1)
         totals["success"][live] = sim.success[live]
         totals["coverage"][live] = sim.coverage[live]
         totals["failed_robots"][live] = (~sim.working).sum(1)[live]

@@ -40,8 +40,10 @@ def sample(logits: torch.Tensor, rng: np.random.Generator) -> np.ndarray:
 def as_policy(model: ActorCritic) -> Policy:
     """Wrap for `evaluate`. Samples, because identical robots need randomness to differ."""
 
+    size = model.actor[0].in_features
+
     @torch.no_grad()
     def policy(sim, sensors, rng):
-        return sample(model.actor(torch.from_numpy(observe(sim, sensors))), rng)
+        return sample(model.actor(torch.from_numpy(observe(sim, sensors, size))), rng)
 
     return policy

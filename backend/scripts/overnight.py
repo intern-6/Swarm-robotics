@@ -25,7 +25,7 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
 from swarm.evolution import METHODS, Experiment, Run  # noqa: E402
-from swarm.learn.baselines import random_policy, scripted_policy  # noqa: E402
+from swarm.learn.baselines import lane_policy, random_policy, scripted_policy  # noqa: E402
 from swarm.learn.evaluate import EVAL_SEED_START, evaluate  # noqa: E402
 from swarm.learn.policy import as_policy  # noqa: E402
 from swarm.learn.ppo import Trainer  # noqa: E402
@@ -35,7 +35,8 @@ from swarm.worker import work  # noqa: E402
 
 NAMES = {
     "random": "Random movement",
-    "hand-written": "Hand-written rules",
+    "hand-written": "Roaming rules",
+    "lanes": "Lane-following rules",
     "evolution": "Evolution + RL",
     "rl_population": "RL, best of several",
     "rl_single": "RL, one long run",
@@ -60,7 +61,8 @@ def _score(method, checkpoint, situation, robots, reflexes, maps):
     if checkpoint:
         policy = as_policy(Trainer.load(checkpoint).model)
     else:
-        policy = {"random": random_policy, "hand-written": scripted_policy}[method]
+        rules = {"random": random_policy, "hand-written": scripted_policy, "lanes": lane_policy}
+        policy = rules[method]
     s = evaluate(
         Reflexes(policy) if reflexes else policy,
         scaled(situation, robots),
@@ -73,6 +75,7 @@ def _score(method, checkpoint, situation, robots, reflexes, maps):
         "steps": float(s.steps.mean()),
         "contacts_per_robot": float((s.robot_hits + s.obstacle_hits).mean()),
         "person_contacts_per_robot": float(s.person_hits.mean()),
+        "wrong_way_per_robot": float(s.wrong_way.mean()),
         "failed_robots": float(s.failed_robots.mean()),
         "energy": float(s.energy.mean()),
     }
@@ -135,7 +138,7 @@ def train_all(runs: list[Run], workers: int):
 
 
 def score_all(folder: Path, runs: list[Run], workers: int, maps: int) -> list[dict]:
-    agents = [("random", 0, None), ("hand-written", 0, None)]
+    agents = [("random", 0, None), ("hand-written", 0, None), ("lanes", 0, None)]
     agents += [(r.exp.method, r.exp.seed, r.best_checkpoint()) for r in runs if r.result]
     settings = [(s, 10) for s in SCENARIOS] + [("everything", 50)]
     rows = []

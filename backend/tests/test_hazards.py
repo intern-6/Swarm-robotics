@@ -218,3 +218,13 @@ def test_bigger_swarms_keep_the_same_space_and_work_per_robot():
     assert big.n_resources == 5 * small.n_resources and big.n_people == 5 * small.n_people
     assert big.arena_size**2 == pytest.approx(5 * small.arena_size**2)
     act(make(big))
+
+
+def test_a_person_can_step_away_from_a_robot_that_touches_them():
+    sim = SwarmSim(scenario("people", n_worlds=1, n_people=1, n_robots=2, n_heavy=0))
+    sim.reset([0])
+    sim.mover_pos[0, 0] = [1.5, 3.5]
+    sim.pos[0] = [[1.5, 3.25], [5.5, 0.3]]
+    for _ in range(60):
+        sim.step(np.full((1, 2), Action.STOP))
+    assert np.linalg.norm(sim.mover_pos[0, 0] - sim.pos[0, 0]) > 0.35

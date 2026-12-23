@@ -4,7 +4,7 @@ import { percent, plain, useLive } from "./api";
 import { Floor, Legend } from "./Floor";
 
 interface Settings { scenario: string; robots: number; agent: string; reflexes: boolean; seed: number }
-const START: Settings = { scenario: "warehouse", robots: 10, agent: "hand-written", reflexes: true, seed: 0 };
+const START: Settings = { scenario: "warehouse", robots: 10, agent: "lanes", reflexes: true, seed: 0 };
 
 export function Live() {
   const scenarios = useLive<string[]>("/scenarios", 60000).data ?? [START.scenario];
@@ -72,7 +72,8 @@ export function Live() {
           <label>Who is driving
             <select value={settings.agent} onChange={(e) => change({ agent: e.target.value })}>
               <option value="random">Random movement</option>
-              <option value="hand-written">Hand-written rules</option>
+              <option value="lanes">Lane-following rules</option>
+              <option value="hand-written">Roaming rules</option>
               {trained.map((e) => <option key={e.id} value={e.id}>{e.experiment.name}, generation {e.generation}</option>)}
             </select>
           </label>

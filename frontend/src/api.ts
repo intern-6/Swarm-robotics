@@ -8,6 +8,7 @@ export interface World {
   step_seconds: number;
   resources: number;
   nest: { x: number; y: number; r: number };
+  lanes: { x1: number; y1: number; x2: number; y2: number }[];
   shelves: Box[];
   zones: Box[];
   pillars: { x: number; y: number; r: number }[];
@@ -19,6 +20,7 @@ export interface Robot {
   broken: boolean;
   bump: boolean;
   cluster: number;
+  next: [number, number] | null;
 }
 export interface Frame {
   t: number;

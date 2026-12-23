@@ -17,7 +17,9 @@ def random_policy(sim: SwarmSim, sensors: Sensors, rng: np.random.Generator) -> 
     return rng.integers(0, len(Action), sim.battery.shape)
 
 
-def steer(cfg: SimConfig, s: Sensors, goal, rng, has_goal=True) -> np.ndarray:
+def steer(
+    cfg: SimConfig, s: Sensors, goal, rng, has_goal=True
+) -> np.ndarray:
     """Head for `goal` (own-frame vectors), round anything in the way. Wanders without one."""
     dist = np.linalg.norm(goal, axis=-1)
     bearing = np.where(has_goal, np.arctan2(goal[..., 1], goal[..., 0]), 0.0)
@@ -53,3 +55,22 @@ def scripted_policy(sim: SwarmSim, s: Sensors, rng: np.random.Generator) -> np.n
     close = np.linalg.norm(goal, axis=-1) < sim.cfg.pickup_radius * 0.8
     waiting = chase & s.resource_heavy & close & (rng.random(close.shape) > FIDGET)
     return np.where(waiting, Action.STOP, actions)
+
+
+def follow(sim: SwarmSim, s: Sensors, rng: np.random.Generator) -> np.ndarray:
+    """Drive the route from traffic control: along the lanes, waiting for a clear spot."""
+    bearing = np.arctan2(s.route_vec[..., 1], s.route_vec[..., 0])
+    turn = np.where(bearing > 0, Action.LEFT, Action.RIGHT)
+    drive = np.where(np.abs(bearing) < 0.21, Action.FORWARD, turn)  # one turn is 0.4 rad
+    # Reservations keep robots apart, so steer round things only when one is in the way.
+    front = [0, 1, -1]
+    ahead = np.minimum(s.obstacle_dist, s.robot_dist)[..., front].min(-1) < 0.07
+    dodge = (drive == Action.FORWARD) & ahead & (rng.random(ahead.shape) < 0.7)
+    drive = np.where(dodge, steer(sim.cfg, s, s.route_vec, rng), drive)
+    there = np.linalg.norm(s.route_vec, axis=-1) < 0.06
+    return np.where(s.route_go & ~there, drive, Action.STOP)
+
+
+def lane_policy(sim: SwarmSim, s: Sensors, rng: np.random.Generator) -> np.ndarray:
+    """Warehouse-style rules: follow the lanes. Falls back to roaming without a road network."""
+    return follow(sim, s, rng) if sim.fleet else scripted_policy(sim, s, rng)

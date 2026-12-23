@@ -57,7 +57,12 @@ class Recorder:
                 for p, h in zip(_r(pos), _r(half), strict=True)
             ]
 
+        def line(a, b):
+            return {"x1": a[0], "y1": a[1], "x2": b[0], "y2": b[1]}
+
         return {
+            # One-way lanes, each drawn in the direction of travel.
+            "lanes": [line(*_r(ends)) for ends in s.fleet.roads.lines] if s.fleet else [],
             "size": s.cfg.arena_size,
             "robot_radius": s.cfg.robot_radius,
             "max_steps": s.cfg.max_steps,
@@ -76,6 +81,7 @@ class Recorder:
         s, w = self.sim, self.w
         labels = clusters(s.pos[w])
         pos, heading, battery = _r(s.pos[w]), _r(s.heading[w]), _r(s.battery[w])
+        next_stop = _r(s.pos[w] + s.fleet.advice()[0][w]) if s.fleet else None
         kind = np.where(s.half, "half", np.where(s.heavy, "heavy", "light"))
         load = ("none", "light", "half")
         movers = zip(_r(s.mover_pos[w]), _r(s.mover_radius[w]), s.mover_active[w], strict=True)
@@ -91,6 +97,7 @@ class Recorder:
                     "broken": bool(s.broken[w, i]),
                     "bump": bool(s.bump[w, i]),
                     "cluster": int(labels[i]),
+                    "next": next_stop[i] if next_stop else None,
                 }
                 for i in range(s.cfg.n_robots)
             ],
