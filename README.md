@@ -8,6 +8,8 @@ The goal is to train robots here, pick the best brain, and run that same brain o
 
 The physical robot is not built yet. Everything here runs in simulation.
 
+What is done and what is left: [PROGRESS.md](PROGRESS.md).
+
 ## Start the dashboard
 
 You need [Docker Desktop](https://www.docker.com/products/docker-desktop/), running. In this folder:
