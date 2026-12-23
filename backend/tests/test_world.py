@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from swarm.sim import Action, SimConfig, SwarmSim
+from swarm.sim import geometry as geo
 from swarm.sim.layout import generate_layout
 
 EMPTY = SimConfig(
@@ -343,3 +344,16 @@ def test_a_simple_scripted_robot_finishes_the_task():
         if sim.done[0]:
             break
     assert sim.delivered[0] == 3.0
+
+
+def test_resting_against_something_is_not_a_new_contact():
+    robots = np.array([[[1.0, 1.0]]])
+    for angle in np.linspace(0, 2 * np.pi, 50):
+        ball = robots + 0.2 * np.array([np.cos(angle), np.sin(angle)])
+        pushed = robots
+        for _ in range(5):  # settles where it touches without overlapping
+            push, _ = geo.push_circles(pushed, 0.1, ball, np.array([[0.15]]))
+            pushed = pushed + push
+        assert not geo.push_circles(pushed, 0.1, ball, np.array([[0.15]]))[1].any()
+        pair = np.concatenate([robots, robots + 2 * (ball - robots) * 0.5], axis=1)
+        assert not geo.push_robots(pair, 0.1)[1].any()

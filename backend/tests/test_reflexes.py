@@ -2,6 +2,7 @@ from dataclasses import replace
 
 import numpy as np
 
+from swarm.learn.baselines import scripted_policy
 from swarm.learn.evaluate import EVAL_SEED_START, evaluate
 from swarm.learn.reflexes import Reflexes
 from swarm.sim import Action, SimConfig, SwarmSim
@@ -87,3 +88,33 @@ def test_reflexes_reduce_collisions_in_the_full_warehouse():
     plain = evaluate(random_policy, cfg, seeds)
     guarded = evaluate(Reflexes(random_policy), cfg, seeds)
     assert guarded.obstacle_hits.mean() < 0.7 * plain.obstacle_hits.mean()
+
+
+def test_never_touches_a_person_walking_straight_at_it():
+    touched = 0
+    for gap in np.linspace(0.3, 1.2, 40):
+        sim = lone_robot([2.0, 2.5], n_people=1)
+        sim.mover_pos[0, 0], sim.mover_heading[0, 0] = [2.25 + gap, 2.5], np.pi
+        agent, rng = Reflexes(always(Action.FORWARD)), np.random.default_rng(0)
+        touched += sum(
+            sim.step(agent(sim, sim.sense(), rng)).hit_person[0, 0] for _ in range(25)
+        )
+    assert touched == 0
+
+
+def test_drives_the_other_way_round_when_the_front_sensor_dies():
+    touched = 0
+    for gap in np.linspace(1.6, 2.4, 10):
+        sim = lone_robot([1.0, 2.5], arena_size=8.0, n_circles=1)
+        sim.circle_pos[0, 0], sim.circle_radius[0, 0] = [1.0, 7.0], 0.1
+        sim.ray_dead[0, 0, 0] = True
+        agent, rng = Reflexes(scripted_policy), np.random.default_rng(0)
+        drive(sim, agent, 60)
+        assert agent.reversed[0, 0]
+        # Put a pillar on whichever side the robot now treats as its front.
+        sim.pos[0, 0], sim.heading[0, 0] = [4.0, 4.0], np.pi
+        sim.circle_pos[0, 0] = [4.0 + gap, 4.0]
+        agent.policy = always(Action.FORWARD)
+        for _ in range(40):
+            touched += sim.step(agent(sim, sim.sense(), rng)).hit_obstacle[0, 0]
+    assert touched == 0

@@ -44,6 +44,8 @@
   copied to another computer and continued, and there is no second record to keep in step.
 - Safety reflexes are a separate layer, and every result is reported with and without them, so
   they never hide what the learned policy can or cannot do.
+- Reflexes keep 10 cm clear, because a person can walk 4 cm during one robot step. Fewer
+  contacts were judged worth a few points of deliveries.
 - RL has two controls with the same step budget as evolution: one long run, and the best of
   several runs without selection. The second separates evolution from simply trying more times.
 - 50 robots are tested with policies trained on 10, in a building five times larger.

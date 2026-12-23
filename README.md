@@ -71,6 +71,16 @@ Test any trained robots against all of them:
 docker compose run --rm lab python scripts/stress_test.py ../runs/<run>/gen_0010/cand_00.pt
 ```
 
+## Safety reflexes
+
+An optional layer each robot runs by itself on top of any policy. It charges in time, keeps
+10 cm clear of anything it can see, backs out when stuck, leaves restricted areas, and drives
+back to front if its front sensor goes blind. Results are reported with and without it.
+
+With everything switched on, a trained robot touches a person for about 0.02 steps per run
+(32 development maps). It is not zero: a blind sensor can still hide someone. Keeping clear
+costs a few loads: 50% delivered, against 55% with the earlier 1 cm margin.
+
 ## How it fits together
 
 | Part | Where |

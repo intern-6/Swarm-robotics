@@ -4,18 +4,21 @@ Each robot runs these by itself, from its own readings only. They step in for a 
 situations where a mistake is costly and otherwise leave the policy's choice alone.
 """
 
+from dataclasses import replace
+
 import numpy as np
 
 from swarm.learn.baselines import steer
 from swarm.learn.evaluate import Policy
 from swarm.sim import Action, Sensors, SimConfig, SwarmSim
 
-KEEP_CLEAR = 0.01  # metres still free after the next step
+KEEP_CLEAR = 0.10  # metres still free after the next step; a person can walk 4 cm in one
 RESERVE, MARGIN = 0.08, 2.0  # battery kept back, and allowance for not driving straight
 CHARGED = 0.6  # battery level to leave the charger at
 STUCK_AFTER = 3  # steps in contact in a row
 BACK_UP = 3  # steps
 DETOUR = 5  # steps
+QUIET = 25  # steps without a single reading before a front sensor is suspected blind
 
 
 def _room(cfg: SimConfig, free: np.ndarray, way: int) -> np.ndarray:
@@ -26,6 +29,19 @@ def _room(cfg: SimConfig, free: np.ndarray, way: int) -> np.ndarray:
     reach = free + cfg.robot_radius  # from the robot's centre to the thing sensed
     after = np.sqrt((reach * ahead - stride) ** 2 + (reach * np.sin(angles)) ** 2)
     return ((after > cfg.robot_radius + KEEP_CLEAR) | (ahead < 0.1)).all(-1)
+
+
+def _turn_round(s: Sensors, which: np.ndarray) -> Sensors:
+    """The same readings, as if the chosen robots' backs were their fronts."""
+    half = s.obstacle_dist.shape[-1] // 2
+    pick = which[..., None]
+    return replace(
+        s,
+        obstacle_dist=np.where(pick, np.roll(s.obstacle_dist, half, -1), s.obstacle_dist),
+        robot_dist=np.where(pick, np.roll(s.robot_dist, half, -1), s.robot_dist),
+        resource_vec=np.where(pick, -s.resource_vec, s.resource_vec),
+        nest_vec=np.where(pick, -s.nest_vec, s.nest_vec),
+    )
 
 
 class Reflexes:
@@ -44,14 +60,31 @@ class Reflexes:
             self.drove = np.zeros(shape, bool)
             self.detour = np.zeros(shape, int)  # steps left going round something
             self.way = np.full(shape, int(Action.LEFT))
+            self.quiet = np.zeros((*shape, sim.cfg.n_rays), int)  # steps since a reading
+            self.reversed = np.zeros(shape, bool)  # driving with its back as its front
         fresh = sim.tick == 0
         self.charging[fresh] = False
         self.contact[fresh] = 0
         self.escape[fresh] = 0
         self.detour[fresh] = 0
+        self.quiet[fresh] = 0
+        self.reversed[fresh] = False
+
+    def _pick_front(self, cfg: SimConfig, s: Sensors):
+        """The robot drives equally well both ways, so lead with a sensor that works."""
+        if cfg.n_rays % 2:
+            return
+        seen = np.minimum(s.obstacle_dist, s.robot_dist) < cfg.ray_range
+        self.quiet = np.where(seen, 0, self.quiet + 1)
+        front, back = self.quiet[..., 0], self.quiet[..., cfg.n_rays // 2]
+        lead = np.where(self.reversed, back, front)
+        other = np.where(self.reversed, front, back)
+        self.reversed ^= (lead > QUIET) & (other < QUIET)
 
     def __call__(self, sim: SwarmSim, s: Sensors, rng: np.random.Generator) -> np.ndarray:
         self._clear_memory(sim)
+        self._pick_front(sim.cfg, s)
+        s = _turn_round(s, self.reversed)
         actions = np.array(self.policy(sim, s, rng))
 
         # Go and charge while there is still enough battery for the trip from here.
@@ -94,4 +127,9 @@ class Reflexes:
         self.escape = np.maximum(self.escape - 1, 0)
         self.contact = np.where(self.escape > 0, 0, self.contact)
         self.drove = (actions == Action.FORWARD) | (actions == Action.BACKWARD)
-        return actions
+        swapped = np.select(
+            [actions == Action.FORWARD, actions == Action.BACKWARD],
+            [Action.BACKWARD, Action.FORWARD],
+            actions,
+        )
+        return np.where(self.reversed, swapped, actions)
